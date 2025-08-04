@@ -1,0 +1,78 @@
+package org.example;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.sql.SQLException;
+import java.util.Collections;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class BillingSystemTest {
+
+    private MockItemDAO mockItemDAO;
+    private BillingSystem billingSystem;
+
+    @BeforeEach
+    void setUp() {
+        mockItemDAO = new MockItemDAO();
+        billingSystem = new BillingSystem(mockItemDAO);
+
+        // Add item batches to the mock DAO
+        mockItemDAO.addItemBatch(new ItemBatch(1, "2023-12-31", 5));
+    }
+
+    @Test
+    void testGenerateBillSuccessful() throws SQLException {
+        // Arrange
+        Item item1 = new Item(1, "Item1", 10.0, 2);
+
+        // Act
+        billingSystem.generateBill(Collections.singletonList(item1), 50.0, "John Doe", 0.1);
+
+        // Assert
+        assertEquals(1, mockItemDAO.customers.size());
+        assertEquals("John Doe", mockItemDAO.customers.get(0));
+
+        assertEquals(1, mockItemDAO.bills.size());
+        Bill bill = mockItemDAO.bills.get(0);
+        assertEquals(1, bill.getCustomerId());
+        assertEquals(18.0, bill.getTotal());  // 2 items * 10.0 price * 0.9 discount
+        assertEquals(50.0, bill.getCashTendered());
+        assertEquals(32.0, bill.getChange());
+
+        assertEquals(1, mockItemDAO.billItems.size());
+        BillItem billItem = mockItemDAO.billItems.get(0);
+        assertEquals(1, billItem.getBillId());
+        assertEquals(1, billItem.getItemCode());
+        assertEquals(2, billItem.getQuantity());
+        assertEquals(10.0, billItem.getPrice());
+    }
+
+    @Test
+    void testGenerateBillItemNotAvailable() throws SQLException {
+        // Arrange
+        Item item1 = new Item(1, "Item1", 10.0, 10);
+
+        // Act & Assert
+        billingSystem.generateBill(Collections.singletonList(item1), 50.0, "John Doe", 0.1);
+
+        assertEquals(0, mockItemDAO.customers.size());
+        assertEquals(0, mockItemDAO.bills.size());
+        assertEquals(0, mockItemDAO.billItems.size());
+    }
+
+    @Test
+    void testGenerateBillNotEnoughCash() throws SQLException {
+        // Arrange
+        Item item1 = new Item(1, "Item1", 10.0, 2);
+
+        // Act & Assert
+        SQLException thrown = assertThrows(SQLException.class, () -> {
+            billingSystem.generateBill(Collections.singletonList(item1), 15.0, "John Doe", 0.1);
+        });
+
+        assertEquals("Not enough cash", thrown.getMessage());
+    }
+}
